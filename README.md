@@ -30,6 +30,11 @@ Formats: JPEG, PNG, WebP and TIFF. Filmstrip and Export are docked by default.
 
 ## Changelog
 
+### 3.0.2
+- Add `modules` to panel registration for host-side module scoping.
+- Prefer `api.navigation` over raw `useUIStore.activeModule` reads where available.
+- Colour inputs stay as hex swatches (Framing stores `#rrggbb`).
+
 ### 3.0.1
 - Release zip is now built automatically, so Safelight can install the release directly.
 

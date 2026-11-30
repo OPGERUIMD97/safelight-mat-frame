@@ -1,4 +1,4 @@
-// Safelight Framing Module v3.0.0
+// Safelight Framing Module v3.0.2
 // Top-level Framing tab (registerModule) — export-first mats and frames.
 // Architecture mirrors safelight-print: module + settings panel + export processor.
 // No Develop-canvas overlay (avoids fighting SafeLight zoom/pan).
@@ -1050,7 +1050,7 @@ let hostApi = null;
 
 function isMatFrameModuleActive() {
   try {
-    return hostApi?.stores?.useUIStore?.getState?.()?.activeModule === MODULE_ID;
+    return (hostApi?.navigation?.current?.() ?? hostApi?.stores?.useUIStore?.getState?.()?.activeModule) === MODULE_ID;
   } catch {
     return false;
   }
@@ -1157,7 +1157,7 @@ function matFrameProcessorHandlers() {
 // ── Activation ─────────────────────────────────────────────────────────────────
 export function activate(api) {
   hostApi = api;
-  console.log("%c[safelight-mat-frame] module loaded — v3.0.0", "color:#C15F3C;font-weight:bold");
+  console.log("%c[safelight-mat-frame] module loaded — v3.0.2", "color:#C15F3C;font-weight:bold");
   const { react: React, stores } = api;
   const { useState, useEffect, useCallback, useRef } = React;
   const ce = (type, props, ...ch) => React.createElement(type, props, ...ch);
@@ -1169,7 +1169,7 @@ export function activate(api) {
 
   function isMatFrameActive() {
     try {
-      return stores.useUIStore?.getState?.()?.activeModule === MODULE_ID;
+      return (api.navigation?.current?.() ?? stores.useUIStore?.getState?.()?.activeModule) === MODULE_ID;
     } catch {
       return false;
     }
@@ -1297,6 +1297,15 @@ export function activate(api) {
     );
   }
 
+  // Hex colour swatch. ColourField speaks HSL, while Framing stores #rrggbb,
+  // so keep the native colour input here.
+  function ColourInput({ value, onChange, style }) {
+    return ce("input", {
+      type: "color", style: style || S.colorInput,
+      value, onChange: e => onChange(e.target.value),
+    });
+  }
+
   function MatFramePanel() {
     return ce("div", { style: S.container }, ce(FramingSettingsPanel, { key: "framing" }));
   }
@@ -1343,18 +1352,41 @@ export function activate(api) {
     // same captureFrame the WebGL renderer uses — so the preview always
     // matches what export will actually produce, updating as edits change.
     const [developParams, setDevelopParams] = useState(null);
-    const [activeModule,  setActiveModule]  = useState("library");
+
+    // Prefer api.navigation.useCurrent hook when available; fall back to
+    // useState + useUIStore.subscribe for older hosts without navigation API.
+    const useModuleId = (() => {
+      if (api.navigation && typeof api.navigation.useCurrent === "function") {
+        return () => api.navigation.useCurrent() || "library";
+      }
+      return null;
+    })();
+
+    const navModule = useModuleId ? useModuleId() : null;
+    const [_activeModuleFallback, _setActiveModuleFallback] = useState(() =>
+      api.navigation?.current?.() ?? stores.useUIStore?.getState?.()?.activeModule ?? "library"
+    );
+    const activeModule = useModuleId ? navModule : _activeModuleFallback;
+
     useEffect(() => {
       const devStore = stores.useDevelopStore;
-      const uiStore  = stores.useUIStore;
-      if (!devStore || !uiStore) return;
+      if (!devStore) return;
       const syncDev = state => setDevelopParams(state.params || null);
-      const syncUI  = state => setActiveModule(state.activeModule);
       const unsubDev = devStore.subscribe(syncDev);
-      const unsubUI  = uiStore.subscribe(syncUI);
       syncDev(devStore.getState());
-      syncUI(uiStore.getState());
-      return () => { unsubDev(); unsubUI(); };
+
+      // Only subscribe to useUIStore for activeModule when navigation hook is
+      // unavailable (older hosts).  When the hook is in use it already re-renders.
+      if (!useModuleId) {
+        const uiStore = stores.useUIStore;
+        if (uiStore) {
+          const syncUI = state => _setActiveModuleFallback(state.activeModule);
+          const unsubUI = uiStore.subscribe(syncUI);
+          syncUI(uiStore.getState());
+          return () => { unsubDev(); unsubUI(); };
+        }
+      }
+      return () => { unsubDev(); };
     }, []);
 
     const update = (key, val) => {
@@ -1694,8 +1726,8 @@ export function activate(api) {
         t.canvasRatio !== "auto" && ce("div", null,
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Canvas color"),
-            ce("input", { type: "color", style: S.colorInput,
-                          value: t.canvasColor, onChange: e => update("canvasColor", e.target.value) })
+            ce(ColourInput, { style: S.colorInput,
+                          value: t.canvasColor, onChange: v => update("canvasColor", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Canvas texture"),
@@ -1748,8 +1780,8 @@ export function activate(api) {
         t.matEnabled !== false && ce("div", null,
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Mat color"),
-            ce("input", { type: "color", style: S.colorInput,
-                          value: t.matColor, onChange: e => update("matColor", e.target.value) })
+            ce(ColourInput, { style: S.colorInput,
+                          value: t.matColor, onChange: v => update("matColor", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Texture"),
@@ -2044,8 +2076,8 @@ export function activate(api) {
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Color"),
-            ce("input", { type: "color", style: S.colorInput,
-                          value: field.color, onChange: e => updateField(field.id, "color", e.target.value) })
+            ce(ColourInput, { style: S.colorInput,
+                          value: field.color, onChange: v => updateField(field.id, "color", v) })
           ),
         )),
         ce("button", { style: { ...S.btn, width: "100%", marginBottom: 10 }, onClick: addField }, "+ Add text field"),
@@ -2366,6 +2398,7 @@ export function activate(api) {
     id: PANEL_ID,
     title: "Framing",
     component: MatFramePanel,
+    modules: [MODULE_ID],
     fill: true,
     defaultDock: {
       module: typeof api.registerModule === "function" ? MODULE_ID : "library",
