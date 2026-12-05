@@ -1,4 +1,4 @@
-// Safelight Framing Module v3.0.2
+// Safelight Framing Module v3.0.3
 // Top-level Framing tab (registerModule) — export-first mats and frames.
 // Architecture mirrors safelight-print: module + settings panel + export processor.
 // No Develop-canvas overlay (avoids fighting SafeLight zoom/pan).
@@ -1157,7 +1157,7 @@ function matFrameProcessorHandlers() {
 // ── Activation ─────────────────────────────────────────────────────────────────
 export function activate(api) {
   hostApi = api;
-  console.log("%c[safelight-mat-frame] module loaded — v3.0.2", "color:#C15F3C;font-weight:bold");
+  console.log("%c[safelight-mat-frame] module loaded — v3.0.3", "color:#C15F3C;font-weight:bold");
   const { react: React, stores } = api;
   const { useState, useEffect, useCallback, useRef } = React;
   const ce = (type, props, ...ch) => React.createElement(type, props, ...ch);
@@ -1303,6 +1303,45 @@ export function activate(api) {
     return ce("input", {
       type: "color", style: style || S.colorInput,
       value, onChange: e => onChange(e.target.value),
+    });
+  }
+
+
+  // Keep the typed text until Enter or blur. Number("-") and Number("1,") are
+  // not a value yet, and writing them back emptied the field.
+  function NumberField({ value, min, max, step, onChange, style, disabled }) {
+    const [text, setText] = useState(null);
+    const shown = text == null ? String(value) : text;
+    function commit(raw) {
+      const cleaned = String(raw).trim().replace(",", ".");
+      if (cleaned === "" || cleaned === "-" || cleaned === "." || cleaned === "-.") {
+        setText(null);
+        return;
+      }
+      let n = Number(cleaned);
+      if (!Number.isFinite(n)) { setText(null); return; }
+      if (typeof min === "number") n = Math.max(min, n);
+      if (typeof max === "number") n = Math.min(max, n);
+      if (typeof step === "number" && step > 0) {
+        const base = typeof min === "number" ? min : 0;
+        const decimals = (String(step).split(".")[1] || "").length;
+        n = Number((Math.round((n - base) / step) * step + base).toFixed(decimals));
+        if (typeof min === "number") n = Math.max(min, n);
+        if (typeof max === "number") n = Math.min(max, n);
+      }
+      setText(null);
+      if (n !== Number(value)) onChange(n);
+    }
+    return ce("input", {
+      type: "text", inputMode: "decimal", autoComplete: "off", spellCheck: false,
+      style, value: shown, disabled,
+      onFocus: () => setText(String(value)),
+      onChange: e => setText(e.target.value),
+      onBlur: e => commit(e.target.value),
+      onKeyDown: e => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") { setText(null); e.currentTarget.blur(); }
+      },
     });
   }
 
@@ -1738,8 +1777,7 @@ export function activate(api) {
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Photo scale (%)"),
-            ce("input", { style: S.input, type: "number", min: 5, max: 100,
-                          value: t.photoScale, onChange: e => update("photoScale", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 5, max: 100, value: t.photoScale, onChange: v => update("photoScale", v) })
           ),
         ),
       ),
@@ -1800,23 +1838,19 @@ export function activate(api) {
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Top (%)"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 30, step: 0.5,
-                          value: t.matWidthTop, onChange: e => update("matWidthTop", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0, max: 30, step: 0.5, value: t.matWidthTop, onChange: v => update("matWidthTop", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Right (%)"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 30, step: 0.5,
-                          value: t.matWidthRight, onChange: e => update("matWidthRight", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0, max: 30, step: 0.5, value: t.matWidthRight, onChange: v => update("matWidthRight", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Bottom (%)"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 30, step: 0.5,
-                          value: t.matWidthBottom, onChange: e => update("matWidthBottom", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0, max: 30, step: 0.5, value: t.matWidthBottom, onChange: v => update("matWidthBottom", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Left (%)"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 30, step: 0.5,
-                          value: t.matWidthLeft, onChange: e => update("matWidthLeft", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0, max: 30, step: 0.5, value: t.matWidthLeft, onChange: v => update("matWidthLeft", v) })
           ),
           ce("hr", { style: S.divider }),
           ce("div", { style: S.sectionTitle }, "Matte Bevel (3D edge)"),
@@ -1830,13 +1864,11 @@ export function activate(api) {
           t.matteBevel && ce("div", null,
             ce("div", { style: S.row },
               ce("span", { style: S.label }, "Bevel size (%)"),
-              ce("input", { style: S.input, type: "number", min: 0.1, max: 3, step: 0.1,
-                            value: t.matteBevelSize, onChange: e => update("matteBevelSize", Number(e.target.value)) })
+              ce(NumberField, { style: S.input, min: 0.1, max: 3, step: 0.1, value: t.matteBevelSize, onChange: v => update("matteBevelSize", v) })
             ),
             ce("div", { style: S.row },
               ce("span", { style: S.label }, "Strength (%)"),
-              ce("input", { style: S.input, type: "number", min: 0, max: 100,
-                            value: t.matteBevelStrength, onChange: e => update("matteBevelStrength", Number(e.target.value)) })
+              ce(NumberField, { style: S.input, min: 0, max: 100, value: t.matteBevelStrength, onChange: v => update("matteBevelStrength", v) })
             ),
           ),
         ),
@@ -1885,8 +1917,7 @@ export function activate(api) {
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Frame width (%)"),
-            ce("input", { style: S.input, type: "number", min: 0.2, max: 8, step: 0.1,
-                          value: t.frameWidth, onChange: e => update("frameWidth", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0.2, max: 8, step: 0.1, value: t.frameWidth, onChange: v => update("frameWidth", v) })
           ),
         ),
         ce("hr", { style: S.divider }),
@@ -1900,8 +1931,7 @@ export function activate(api) {
         ),
         (t.cornerStyle === "rounded" || t.cornerStyle === "rounded-photo-only") && ce("div", { style: S.row },
           ce("span", { style: S.label }, "Radius (%)"),
-          ce("input", { style: S.input, type: "number", min: 0.5, max: 15, step: 0.5,
-                        value: t.cornerRadius, onChange: e => update("cornerRadius", Number(e.target.value)) })
+          ce(NumberField, { style: S.input, min: 0.5, max: 15, step: 0.5, value: t.cornerRadius, onChange: v => update("cornerRadius", v) })
         ),
         t.cornerStyle === "circle" && ce("div", { style: { ...S.label, fontSize: 10 } },
           "Set Crop ratio to 1:1 in the Crop tab for a perfect circle."),
@@ -1921,18 +1951,15 @@ export function activate(api) {
           ce(AngleDial, { angle: t.frameShadowAngle, onChange: a => update("frameShadowAngle", a) }),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Blur (%)"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 10, step: 0.5,
-                          value: t.frameShadowBlur, onChange: e => update("frameShadowBlur", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0, max: 10, step: 0.5, value: t.frameShadowBlur, onChange: v => update("frameShadowBlur", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Distance (%)"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 6, step: 0.1,
-                          value: t.frameShadowDistance, onChange: e => update("frameShadowDistance", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0, max: 6, step: 0.1, value: t.frameShadowDistance, onChange: v => update("frameShadowDistance", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Opacity (%)"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 100,
-                          value: t.frameShadowOpacity, onChange: e => update("frameShadowOpacity", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0, max: 100, value: t.frameShadowOpacity, onChange: v => update("frameShadowOpacity", v) })
           ),
         ),
         ce("hr", { style: S.divider }),
@@ -1955,19 +1982,15 @@ export function activate(api) {
           !t.matchLighting && ce(AngleDial, { angle: t.internalShadowAngle, onChange: a => update("internalShadowAngle", a) }),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Blur (%)"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 10, step: 0.1,
-                          value: t.internalShadowBlur, onChange: e => update("internalShadowBlur", Number(e.target.value)),
-                          disabled: t.matchLighting })
+            ce(NumberField, { style: S.input, min: 0, max: 10, step: 0.1, value: t.internalShadowBlur, onChange: v => update("internalShadowBlur", v), disabled: t.matchLighting })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Distance (%)"),
-            ce("input", { style: S.input, type: "number", min: -5, max: 5, step: 0.1,
-                          value: t.internalShadowDistance, onChange: e => update("internalShadowDistance", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: -5, max: 5, step: 0.1, value: t.internalShadowDistance, onChange: v => update("internalShadowDistance", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Opacity (%)"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 100,
-                          value: t.internalShadowOpacity, onChange: e => update("internalShadowOpacity", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0, max: 100, value: t.internalShadowOpacity, onChange: v => update("internalShadowOpacity", v) })
           ),
         ),
       ),
@@ -2066,13 +2089,11 @@ export function activate(api) {
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Size (%)"),
-            ce("input", { style: S.input, type: "number", min: 0.5, max: 6, step: 0.1,
-                          value: field.fontSize, onChange: e => updateField(field.id, "fontSize", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0.5, max: 6, step: 0.1, value: field.fontSize, onChange: v => updateField(field.id, "fontSize", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Letter spacing"),
-            ce("input", { style: S.input, type: "number", min: 0, max: 10, step: 0.5,
-                          value: field.letterSpacing, onChange: e => updateField(field.id, "letterSpacing", Number(e.target.value)) })
+            ce(NumberField, { style: S.input, min: 0, max: 10, step: 0.5, value: field.letterSpacing, onChange: v => updateField(field.id, "letterSpacing", v) })
           ),
           ce("div", { style: S.row },
             ce("span", { style: S.label }, "Color"),

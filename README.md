@@ -30,6 +30,9 @@ Formats: JPEG, PNG, WebP and TIFF. Filmstrip and Export are docked by default.
 
 ## Changelog
 
+### 3.0.3
+- Number fields keep what you type until Enter or blur, including a minus sign and a comma.
+
 ### 3.0.2
 - Add `modules` to panel registration for host-side module scoping.
 - Prefer `api.navigation` over raw `useUIStore.activeModule` reads where available.
