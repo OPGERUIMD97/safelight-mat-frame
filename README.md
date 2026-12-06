@@ -30,6 +30,9 @@ Formats: JPEG, PNG, WebP and TIFF. Filmstrip and Export are docked by default.
 
 ## Changelog
 
+### 3.0.4
+- A photo whose original file is missing is skipped. The page says so, instead of "No source pixels".
+
 ### 3.0.3
 - Number fields keep what you type until Enter or blur, including a minus sign and a comma.
 

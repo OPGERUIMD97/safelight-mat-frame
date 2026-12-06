@@ -1,4 +1,4 @@
-// Safelight Framing Module v3.0.3
+// Safelight Framing Module v3.0.4
 // Top-level Framing tab (registerModule) — export-first mats and frames.
 // Architecture mirrors safelight-print: module + settings panel + export processor.
 // No Develop-canvas overlay (avoids fighting SafeLight zoom/pan).
@@ -1157,7 +1157,7 @@ function matFrameProcessorHandlers() {
 // ── Activation ─────────────────────────────────────────────────────────────────
 export function activate(api) {
   hostApi = api;
-  console.log("%c[safelight-mat-frame] module loaded — v3.0.3", "color:#C15F3C;font-weight:bold");
+  console.log("%c[safelight-mat-frame] module loaded — v3.0.4", "color:#C15F3C;font-weight:bold");
   const { react: React, stores } = api;
   const { useState, useEffect, useCallback, useRef } = React;
   const ce = (type, props, ...ch) => React.createElement(type, props, ...ch);
@@ -2230,6 +2230,7 @@ export function activate(api) {
       if (inflight) return inflight;
 
       const job = (async () => {
+        if (targetPhoto.missing) throw new Error("The original file is missing.");
         let blob = null;
         let hint = "";
         // Thumbnail path first — much faster for browsing a selection.
@@ -2294,6 +2295,8 @@ export function activate(api) {
       }).catch(err => {
         if (!cancelled) {
           console.error("[safelight-mat-frame] module preview error:", err);
+          setUrl(null);
+          setSourceHint(err && err.message ? String(err.message) : "");
           setBusy(false);
         }
       });
