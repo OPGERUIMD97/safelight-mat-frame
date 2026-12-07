@@ -1,10 +1,11 @@
-// Safelight Framing Module v3.0.4
+// Safelight Framing Module v3.0.5
 // Top-level Framing tab (registerModule) — export-first mats and frames.
 // Architecture mirrors safelight-print: module + settings panel + export processor.
 // No Develop-canvas overlay (avoids fighting SafeLight zoom/pan).
-// Multi-select = pages (‹ › / ← →). Cached+prefetched thumbnail frames for fast swap.
-// Arrow keys: temporarily unbind Library photo.prev/next while Framing is active,
-// then handle ← → via registerKeybinding (works with Filmstrip open).
+// Multi-select = pages (Previous / Next, or Alt+Left / Alt+Right).
+// Cached+prefetched thumbnail frames for fast swap.
+// Alt+Left and Alt+Right move inside the Framing selection. Bare arrow keys
+// stay on the Library, so the filmstrip keeps Previous photo and Next photo.
 // Export: frames ONLY while Framing module is active, using the on-screen template.
 // No Export-panel Apply/Template toggles. Library/Develop export = unframed.
 // process() keeps JPEG/PNG/WebP mime; processPixels() frames TIFF / 16-bit PNG.
@@ -1157,15 +1158,13 @@ function matFrameProcessorHandlers() {
 // ── Activation ─────────────────────────────────────────────────────────────────
 export function activate(api) {
   hostApi = api;
-  console.log("%c[safelight-mat-frame] module loaded — v3.0.4", "color:#C15F3C;font-weight:bold");
+  console.log("%c[safelight-mat-frame] module loaded — v3.0.5", "color:#C15F3C;font-weight:bold");
   const { react: React, stores } = api;
   const { useState, useEffect, useCallback, useRef } = React;
   const ce = (type, props, ...ch) => React.createElement(type, props, ...ch);
 
   // Wired from MatFrameModule — keybinding handlers call this.
   const matNavRef = { current: null };
-  // Soft-unbind snapshot for Library photo.prev / photo.next while we own ← →.
-  let arrowOverrideSaved = null;
 
   function isMatFrameActive() {
     try {
@@ -1175,50 +1174,14 @@ export function activate(api) {
     }
   }
 
-  function softUnbindLibraryArrows() {
-    const kb = stores.useKeybindings;
-    if (!kb?.getState || !kb?.setState || arrowOverrideSaved) return;
-    const overrides = { ...(kb.getState().overrides || {}) };
-    arrowOverrideSaved = {
-      hadPrev: Object.prototype.hasOwnProperty.call(overrides, "photo.prev"),
-      hadNext: Object.prototype.hasOwnProperty.call(overrides, "photo.next"),
-      prev: overrides["photo.prev"],
-      next: overrides["photo.next"],
-    };
-    // Empty combo = unbound (Xi never emits ""), so fL ignores ← →.
-    overrides["photo.prev"] = "";
-    overrides["photo.next"] = "";
-    kb.setState({ overrides });
-  }
-
-  function restoreLibraryArrows() {
-    const kb = stores.useKeybindings;
-    if (!kb?.getState || !kb?.setState || !arrowOverrideSaved) return;
-    const overrides = { ...(kb.getState().overrides || {}) };
-    if (arrowOverrideSaved.hadPrev) overrides["photo.prev"] = arrowOverrideSaved.prev;
-    else delete overrides["photo.prev"];
-    if (arrowOverrideSaved.hadNext) overrides["photo.next"] = arrowOverrideSaved.next;
-    else delete overrides["photo.next"];
-    kb.setState({ overrides });
-    arrowOverrideSaved = null;
-  }
-
-  // Own ← → while Framing is the active module (Filmstrip stays open).
-  if (stores.useUIStore?.subscribe) {
-    const syncArrows = () => {
-      if (isMatFrameActive()) softUnbindLibraryArrows();
-      else restoreLibraryArrows();
-    };
-    syncArrows();
-    stores.useUIStore.subscribe(syncArrows);
-  }
-
+  // Alt+arrows. Bare ArrowLeft and ArrowRight are Library Previous photo and
+  // Next photo, including in the filmstrip.
   if (typeof api.registerKeybinding === "function") {
     api.registerKeybinding({
       id: "safelight-mat-frame.prev",
       label: "Previous photo in Framing selection",
       category: "General",
-      defaultCombo: "ArrowLeft",
+      defaultCombo: "Alt+ArrowLeft",
       handler: () => {
         if (!isMatFrameActive()) return;
         matNavRef.current?.(-1);
@@ -1228,7 +1191,7 @@ export function activate(api) {
       id: "safelight-mat-frame.next",
       label: "Next photo in Framing selection",
       category: "General",
-      defaultCombo: "ArrowRight",
+      defaultCombo: "Alt+ArrowRight",
       handler: () => {
         if (!isMatFrameActive()) return;
         matNavRef.current?.(1);
@@ -2334,11 +2297,17 @@ export function activate(api) {
       return () => { if (matNavRef.current) matNavRef.current = null; };
     }, [go]);
 
-    const navBtn = (label, enabled, fn) => ui.Button
-      ? ce(ui.Button, { size: "sm", disabled: !enabled, onClick: fn }, label)
+    const navBtn = (label, title, enabled, fn) => ui.Button
+      ? ce(ui.Button, {
+          disabled: !enabled, onClick: fn, title,
+          style: { minWidth: 96, padding: "8px 14px", fontSize: 14, fontWeight: 600 },
+        }, label)
       : ce("button", {
-          type: "button", disabled: !enabled, onClick: fn,
-          style: { padding: "4px 8px", fontSize: 11, opacity: enabled ? 1 : 0.4 },
+          type: "button", disabled: !enabled, onClick: fn, title,
+          style: {
+            minWidth: 96, padding: "8px 14px", fontSize: 14, fontWeight: 600,
+            opacity: enabled ? 1 : 0.4, cursor: enabled ? "pointer" : "default",
+          },
         }, label);
 
     return ce("div", {
@@ -2354,12 +2323,12 @@ export function activate(api) {
           borderBottom: "1px solid var(--color-border-subtle, #333)", flexShrink: 0,
         },
       },
-        navBtn("‹", safePage > 0, () => go(-1)),
-        ce("span", { style: { fontSize: 11, opacity: 0.75 } },
+        navBtn("‹  Previous", "Previous photo in this selection (Alt+Left)", safePage > 0, () => go(-1)),
+        ce("span", { style: { fontSize: 13, fontWeight: 600, opacity: 0.9 } },
           photos.length
             ? `Photo ${safePage + 1} of ${pageCount}`
             : "No photos selected"),
-        navBtn("›", safePage < pageCount - 1, () => go(1)),
+        navBtn("Next  ›", "Next photo in this selection (Alt+Right)", safePage < pageCount - 1, () => go(1)),
         ce("span", { style: { fontSize: 11, opacity: 0.55, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
           photo ? (photo.filename || photo.id) : "Select photos in Library (filmstrip)"),
         busy && ce("span", { style: { fontSize: 11, opacity: 0.55 } }, "Rendering…"),
@@ -2379,7 +2348,7 @@ export function activate(api) {
           : ce("div", { style: { fontSize: 12, opacity: 0.55, textAlign: "center", lineHeight: 1.5, whiteSpace: "pre-line" } },
               photo
                 ? "Building preview…"
-                : "Select one or more photos.\nEach selected photo is a page — use ← → / ‹ › or the filmstrip.")
+                : "Select one or more photos.\nEach selected photo is a page. Use Previous and Next, or Alt+Left and Alt+Right.")
       ),
     );
   }
@@ -2462,6 +2431,5 @@ export function activate(api) {
 }
 
 export function deactivate() {
-  try { restoreLibraryArrows(); } catch { /* ignore */ }
   hostApi = null;
 }

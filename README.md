@@ -19,7 +19,7 @@ Requires the module registry (`registerModule`).
 ## Usage
 
 1. Open **Framing** (tab, Library toolbar button or **Ctrl+Shift+M**).
-2. Select one or more photos and pick a template; page through a selection with ‹ › or ← →.
+2. Select one or more photos and pick a template. Page through them with Previous and Next, or Alt+Left and Alt+Right. The arrow keys stay on the filmstrip.
 3. Export or print **from this module**. The Export panel shows the active template, e.g. `Framing: Classic Mat`.
 
 Formats: JPEG, PNG, WebP and TIFF. Filmstrip and Export are docked by default.
@@ -29,6 +29,9 @@ Formats: JPEG, PNG, WebP and TIFF. Filmstrip and Export are docked by default.
 [Print Mat](https://github.com/OPGERUIMD97/safelight-print-mat) is discontinued. From Safelight 3.2.6, installing Framing turns it off automatically; use **Import Print Mat** to bring your templates over.
 
 ## Changelog
+
+### 3.0.5
+- Previous and Next in a Framing selection use Alt+Left and Alt+Right. The bare arrow keys stay Previous photo and Next photo, so the shortcut warning goes away. The page buttons are larger and named.
 
 ### 3.0.4
 - A photo whose original file is missing is skipped. The page says so, instead of "No source pixels".
