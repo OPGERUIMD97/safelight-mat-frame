@@ -1,4 +1,4 @@
-// Safelight Framing Module v3.1.0
+// Safelight Framing Module v3.1.1
 // Top-level Framing tab (registerModule) — export-first mats and frames.
 // Architecture mirrors safelight-print: module + settings panel + export processor.
 // No Develop-canvas overlay (avoids fighting SafeLight zoom/pan).
@@ -583,7 +583,7 @@ function resolveFieldText(field, photo) {
 
       const aperture = pick(e, ["aperture", "fNumber", "FNumber"]);
       const shutter  = pick(e, ["shutter", "shutterSpeed", "exposureTime", "ExposureTime"]);
-      const iso      = pick(e, ["iso", "isoSpeed", tr("ISO")]);
+      const iso      = pick(e, ["iso", "isoSpeed", "ISO"]);
 
       const ap   = (showAperture && aperture) ? `f/${aperture}` : "";
       const sh   = showShutter ? formatShutter(shutter) : "";
@@ -1158,17 +1158,16 @@ function matFrameProcessorHandlers() {
 // ── Activation ─────────────────────────────────────────────────────────────────
 export function activate(api) {
   hostApi = api;
-  console.log("%c[safelight-mat-frame] module loaded — v3.1.0", "color:#C15F3C;font-weight:bold");
+  console.log("%c[safelight-mat-frame] module loaded — v3.1.1", "color:#C15F3C;font-weight:bold");
   const { react: React, stores } = api;
   const { useState, useEffect, useCallback, useRef } = React;
   const ce = (type, props, ...ch) => React.createElement(type, props, ...ch);
 
+  const EN_ONE = {
+    "Imported {count} templates from Print Mat.": "Imported {count} template from Print Mat.",
+  };
   function fillText(message, vars) {
-    let text = message;
-    if (message && typeof message === "object") {
-      const count = vars && vars.count;
-      text = count === 1 ? (message.one || message.other) : (message.other || message.one);
-    }
+    const text = vars && vars.count === 1 && EN_ONE[message] ? EN_ONE[message] : message;
     return String(text || "").replace(/\{([A-Za-z0-9_]+)\}/g, (all, key) => (
       vars && vars[key] != null ? String(vars[key]) : all
     ));
@@ -1176,15 +1175,22 @@ export function activate(api) {
   function i18nApi() {
     try { return api.i18n || null; } catch { return null; }
   }
-  function tr(message, vars) {
-    const i18n = i18nApi();
-    if (i18n && typeof i18n.t === "function") return i18n.t(message, vars);
-    return fillText(message, vars);
+  function withEnglish(translate) {
+    return (message, vars) => {
+      const out = translate ? translate(message, vars) : null;
+      if (out == null || (EN_ONE[message] && out === String(message).replace(/\{([A-Za-z0-9_]+)\}/g, (all, key) => (
+        vars && vars[key] != null ? String(vars[key]) : all)))) return fillText(message, vars);
+      return out;
+    };
   }
+  const i18nHost = i18nApi();
+  const tr = withEnglish(i18nHost && typeof i18nHost.t === "function" ? i18nHost.t : null);
+  const wrapped = new WeakMap();
   function useTr() {
-    const i18n = i18nApi();
-    if (i18n && typeof i18n.useT === "function") return i18n.useT();
-    return tr;
+    if (!i18nHost || typeof i18nHost.useT !== "function") return tr;
+    const host = i18nHost.useT();
+    if (!wrapped.has(host)) wrapped.set(host, withEnglish(host));
+    return wrapped.get(host);
   }
   const BUILTIN_TEMPLATE_NAMES = new Set([
     "Classic Mat", "Black Frame + Mat", "Brown Frame + Mat", "Black Frame Only",

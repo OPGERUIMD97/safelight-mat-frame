@@ -169,5 +169,7 @@
   "Top Left": "Oben links",
   "Top Center": "Oben mittig",
   "Top Right": "Oben rechts",
-  "Center": "Mitte"
+  "Center": "Mitte",
+  "The original file is missing.": "Die Originaldatei fehlt.",
+  "No source pixels for preview": "Keine Bilddaten für die Vorschau"
 }

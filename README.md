@@ -30,6 +30,9 @@ Formats: JPEG, PNG, WebP and TIFF. Filmstrip and Export are docked by default.
 
 ## Changelog
 
+### 3.1.1
+- The Exposure settings (EXIF) caption renders again in the preview and the export.
+
 ### 3.1.0
 - The Framing module follows the Safelight language in French and German. English stays the source language, and older Safelight keeps showing English.
 

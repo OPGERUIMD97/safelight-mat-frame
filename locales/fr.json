@@ -169,5 +169,7 @@
   "Top Left": "En haut à gauche",
   "Top Center": "En haut au centre",
   "Top Right": "En haut à droite",
-  "Center": "Centre"
+  "Center": "Centre",
+  "The original file is missing.": "Le fichier original est introuvable.",
+  "No source pixels for preview": "Aucune image source pour l’aperçu"
 }
