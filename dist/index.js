@@ -1,4 +1,4 @@
-// Safelight Framing Module v3.0.5
+// Safelight Framing Module v3.1.0
 // Top-level Framing tab (registerModule) — export-first mats and frames.
 // Architecture mirrors safelight-print: module + settings panel + export processor.
 // No Develop-canvas overlay (avoids fighting SafeLight zoom/pan).
@@ -583,7 +583,7 @@ function resolveFieldText(field, photo) {
 
       const aperture = pick(e, ["aperture", "fNumber", "FNumber"]);
       const shutter  = pick(e, ["shutter", "shutterSpeed", "exposureTime", "ExposureTime"]);
-      const iso      = pick(e, ["iso", "isoSpeed", "ISO"]);
+      const iso      = pick(e, ["iso", "isoSpeed", tr("ISO")]);
 
       const ap   = (showAperture && aperture) ? `f/${aperture}` : "";
       const sh   = showShutter ? formatShutter(shutter) : "";
@@ -1158,10 +1158,55 @@ function matFrameProcessorHandlers() {
 // ── Activation ─────────────────────────────────────────────────────────────────
 export function activate(api) {
   hostApi = api;
-  console.log("%c[safelight-mat-frame] module loaded — v3.0.5", "color:#C15F3C;font-weight:bold");
+  console.log("%c[safelight-mat-frame] module loaded — v3.1.0", "color:#C15F3C;font-weight:bold");
   const { react: React, stores } = api;
   const { useState, useEffect, useCallback, useRef } = React;
   const ce = (type, props, ...ch) => React.createElement(type, props, ...ch);
+
+  function fillText(message, vars) {
+    let text = message;
+    if (message && typeof message === "object") {
+      const count = vars && vars.count;
+      text = count === 1 ? (message.one || message.other) : (message.other || message.one);
+    }
+    return String(text || "").replace(/\{([A-Za-z0-9_]+)\}/g, (all, key) => (
+      vars && vars[key] != null ? String(vars[key]) : all
+    ));
+  }
+  function i18nApi() {
+    try { return api.i18n || null; } catch { return null; }
+  }
+  function tr(message, vars) {
+    const i18n = i18nApi();
+    if (i18n && typeof i18n.t === "function") return i18n.t(message, vars);
+    return fillText(message, vars);
+  }
+  function useTr() {
+    const i18n = i18nApi();
+    if (i18n && typeof i18n.useT === "function") return i18n.useT();
+    return tr;
+  }
+  const BUILTIN_TEMPLATE_NAMES = new Set([
+    "Classic Mat", "Black Frame + Mat", "Brown Frame + Mat", "Black Frame Only",
+    "Rounded Black Frame", "White Passe-Partout", "Rounded White Mat",
+    "Instant Film (Square)", "Circle Frame", "Floating on Canvas",
+  ]);
+  function shownTemplateName(name) {
+    return BUILTIN_TEMPLATE_NAMES.has(name) ? tr(name) : name;
+  }
+  function anchorLabel(anchor) {
+    return tr(String(anchor || "").replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()));
+  }
+  function exportFields() {
+    const fields = getExportStatusFields();
+    const tpl = onScreenTemplate();
+    const name = (tpl && tpl.name) ? shownTemplateName(String(tpl.name)) : "—";
+    return fields.map(f => ({
+      ...f,
+      label: tr("Framing: {name}", { name }),
+      options: (f.options || []).map(o => ({ ...o, label: tr(o.label) })),
+    }));
+  }
 
   // Wired from MatFrameModule — keybinding handlers call this.
   const matNavRef = { current: null };
@@ -1313,6 +1358,7 @@ export function activate(api) {
   }
 
   function FramingSettingsPanel() {
+    const tr = useTr();
     const [templates, setTemplates] = useState(loadTemplates);
     const [activeIdx, setActiveIdx] = useState(() => {
       const list = loadTemplates();
@@ -1478,7 +1524,7 @@ export function activate(api) {
     const importFromPrintMat = () => {
       const result = importPrintMatTemplates("merge");
       if (result.reason === "none" || result.imported === 0) {
-        window.alert("No Print Mat templates found in this browser profile.");
+        window.alert(tr("No Print Mat templates found in this browser profile."));
         return;
       }
       const list = loadTemplates();
@@ -1486,7 +1532,7 @@ export function activate(api) {
       const id = loadActiveTemplateId();
       const idx = id ? list.findIndex(t => String(t.id) === String(id)) : 0;
       setActiveIdx(idx >= 0 ? idx : 0);
-      window.alert(`Imported ${result.imported} template${result.imported === 1 ? "" : "s"} from Print Mat.`);
+      window.alert(tr("Imported {count} templates from Print Mat.", { count: result.imported }));
     };
 
     const saveAsDefaults = () => { saveUserDefaults(t); };
@@ -1510,7 +1556,7 @@ export function activate(api) {
         id: "safelight-mat-frame.processor",
         label: "Framing",
         // Show the on-screen Framing template — no Apply toggle.
-        settings: getExportStatusFields(),
+        settings: exportFields(),
         ...matFrameProcessorHandlers(),
       });
     }, [templates]);
@@ -1546,7 +1592,7 @@ export function activate(api) {
       grad.addColorStop(0, "#3C3836"); grad.addColorStop(1, "#1C1917");
       ctx.fillStyle = grad; ctx.fillRect(0, 0, 800, 533);
       ctx.fillStyle = "#B1ADA1"; ctx.font = "32px sans-serif"; ctx.textAlign = "center";
-      ctx.fillText("Sample Photo", 400, 266);
+      ctx.fillText(tr("Sample Photo"), 400, 266);
       return canvas.convertToBlob({ type: "image/jpeg" });
     }, [activeModule, developParams, activePhoto]);
 
@@ -1593,8 +1639,8 @@ export function activate(api) {
     }, [developParams, activeModule]);
 
     const fieldSourceLabel = {
-      custom: "Custom text", camera: "Camera (EXIF)", datetime: "Date & time (EXIF)",
-      lens: "Lens (EXIF)", settings: "Exposure settings (EXIF)",
+      custom: tr("Custom text"), camera: tr("Camera (EXIF)"), datetime: tr("Date & time (EXIF)"),
+      lens: tr("Lens (EXIF)"), settings: tr("Exposure settings (EXIF)"),
     };
 
     const TABS = [
@@ -1604,27 +1650,27 @@ export function activate(api) {
       { id: "mat",     label: "Mat" },
       { id: "frame",   label: "Frame" },
       { id: "shadow",  label: "Shadow" },
-      { id: "text",    label: "Text" },
+      { id: "text",    label: tr("Text") },
     ];
 
     return ce(React.Fragment, null,
 
-      ce("div", { style: S.sectionTitle }, "Templates"),
+      ce("div", { style: S.sectionTitle }, tr("Templates")),
       ce("div", { style: { marginBottom: 6 } },
         ...templates.map((tp, i) =>
           ce("span", {
             key: tp.id, style: i === activeIdx ? S.tagActive : S.tag,
             onClick: () => setActiveIdx(i),
             onDoubleClick: () => { setActiveIdx(i); setNewName(tp.name); setShowNew("rename"); },
-            title: "Click to select · Double-click to rename"
-          }, tp.name)
+            title: tr("Click to select · Double-click to rename")
+          }, shownTemplateName(tp.name))
         )
       ),
       showNew === "rename" || showNew === true
         ? ce("div", { style: { display: "flex", gap: 6, marginBottom: 10, alignItems: "center" } },
             ce("input", {
               style: { ...S.inputText, width: 120 }, type: "text",
-              placeholder: showNew === true ? "Template name…" : "Rename…",
+              placeholder: showNew === true ? tr("Template name…") : tr("Rename…"),
               value: newName, autoFocus: true,
               onChange: e => setNewName(e.target.value),
               onKeyDown: e => {
@@ -1650,35 +1696,35 @@ export function activate(api) {
                 });
                 setShowNew(false); setNewName("");
               }
-            }}, "Save"),
-            ce("button", { style: S.btn, onClick: () => { setShowNew(false); setNewName(""); } }, "Cancel"),
+            }}, tr("Save")),
+            ce("button", { style: S.btn, onClick: () => { setShowNew(false); setNewName(""); } }, tr("Cancel")),
           )
         : ce("div", { style: { display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" } },
-            ce("button", { style: S.btn, onClick: () => { setNewName(`Mat ${templates.length + 1}`); setShowNew(true); } }, "+ New"),
-            ce("button", { style: S.btnDanger, onClick: deleteTemplate }, "Delete"),
+            ce("button", { style: S.btn, onClick: () => { setNewName(`Mat ${templates.length + 1}`); setShowNew(true); } }, tr("+ New")),
+            ce("button", { style: S.btnDanger, onClick: deleteTemplate }, tr("Delete")),
             ce("button", {
               style: S.btn,
-              title: "Copy templates saved by Print Mat into Framing",
+              title: tr("Copy templates saved by Print Mat into Framing"),
               onClick: importFromPrintMat,
-            }, "Import Print Mat"),
+            }, tr("Import Print Mat")),
           ),
 
       ce("hr", { style: S.divider }),
 
       ce("div", { style: { ...S.label, fontSize: 10, marginBottom: 8, lineHeight: 1.4 } },
-        "What you see here is what Export uses — but only while this Framing module is open. Export from Library/Develop leaves photos unchanged."),
+        tr("What you see here is what Export uses — but only while this Framing module is open. Export from Library/Develop leaves photos unchanged.")),
 
       ce("hr", { style: S.divider }),
 
       ce("div", { style: { display: "flex", gap: 4, marginBottom: 10, flexWrap: "wrap" } },
         ...TABS.map(tb => ce("button", {
           key: tb.id, style: tab === tb.id ? S.btnAccent : S.btn, onClick: () => setTab(tb.id),
-        }, tb.label))
+        }, tr(tb.label)))
       ),
 
       // ── PRESETS ──
       tab === "presets" && ce("div", null,
-        ce("div", { style: S.sectionTitle }, "Frame & Layout Presets"),
+        ce("div", { style: S.sectionTitle }, tr("Frame & Layout Presets")),
         ce("div", null,
           ...PRESETS.map((p, i) => ce("div", { key: i, style: S.presetCard, onClick: () => applyPresetObj(p) },
             ce("div", { style: {
@@ -1694,52 +1740,52 @@ export function activate(api) {
                 borderRadius: (p.over.cornerStyle === "rounded" || p.over.cornerStyle === "circle") ? (p.over.cornerStyle === "circle" ? "50%" : 6) : 0,
               }})
             ),
-            ce("div", { style: S.presetLabel }, p.name)
+            ce("div", { style: S.presetLabel }, tr(p.name))
           ))
         ),
-        ce("div", { style: { ...S.sectionTitle, marginTop: 14 } }, "Mat Textures"),
+        ce("div", { style: { ...S.sectionTitle, marginTop: 14 } }, tr("Mat Textures")),
         ce("div", null,
           ...TEXTURE_PRESETS.map((p, i) => ce("div", {
             key: i, style: S.presetCard, onClick: () => applyTexturePreset(p)
           },
             ce("div", { style: { ...S.presetSwatch, background: swatchStyle(p) } }),
-            ce("div", { style: S.presetLabel }, p.name)
+            ce("div", { style: S.presetLabel }, tr(p.name))
           ))
         ),
         ce("div", { style: S.defaultsRow },
           ce("button", { style: { ...S.btn, display: "flex", alignItems: "center", gap: 6, justifyContent: "center" },
-                        onClick: resetToDefaults }, Icon("reset"), "Reset to Defaults"),
+                        onClick: resetToDefaults }, Icon("reset"), tr("Reset to Defaults")),
           ce("button", { style: { ...S.btn, display: "flex", alignItems: "center", gap: 6, justifyContent: "center" },
-                        onClick: saveAsDefaults }, Icon("save"), "Save as Defaults"),
+                        onClick: saveAsDefaults }, Icon("save"), tr("Save as Defaults")),
         ),
       ),
 
       // ── CANVAS ──
       tab === "canvas" && ce("div", null,
         ce("div", { style: { ...S.label, marginBottom: 8, fontSize: 10, lineHeight: 1.4 } },
-          "The canvas is the background stage your framed photo sits on. Leave as \"Match photo\" to skip it."),
+          tr("The canvas is the background stage your framed photo sits on. Leave as \"Match photo\" to skip it.")),
         ce("div", { style: S.row },
-          ce("span", { style: S.label }, "Canvas ratio"),
+          ce("span", { style: S.label }, tr("Canvas ratio")),
           ce("select", { style: S.select, value: t.canvasRatio,
                          onChange: e => update("canvasRatio", e.target.value) },
-            ...CANVAS_RATIOS.map(r => ce("option", { key: r.id, value: r.id }, r.label))
+            ...CANVAS_RATIOS.map(r => ce("option", { key: r.id, value: r.id }, tr(r.label)))
           )
         ),
         t.canvasRatio !== "auto" && ce("div", null,
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Canvas color"),
+            ce("span", { style: S.label }, tr("Canvas color")),
             ce(ColourInput, { style: S.colorInput,
                           value: t.canvasColor, onChange: v => update("canvasColor", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Canvas texture"),
+            ce("span", { style: S.label }, tr("Canvas texture")),
             ce("select", { style: S.select, value: t.canvasTexture,
                            onChange: e => update("canvasTexture", e.target.value) },
-              ...TEXTURES.map(tex => ce("option", { key: tex.id, value: tex.id }, tex.label))
+              ...TEXTURES.map(tex => ce("option", { key: tex.id, value: tex.id }, tr(tex.label)))
             )
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Photo scale (%)"),
+            ce("span", { style: S.label }, tr("Photo scale (%)")),
             ce(NumberField, { style: S.input, min: 5, max: 100, value: t.photoScale, onChange: v => update("photoScale", v) })
           ),
         ),
@@ -1748,19 +1794,19 @@ export function activate(api) {
       // ── CROP ──
       tab === "crop" && ce("div", null,
         ce("div", { style: S.row },
-          ce("span", { style: S.label }, "Crop ratio"),
+          ce("span", { style: S.label }, tr("Crop ratio")),
           ce("select", { style: S.select, value: t.cropRatio,
                          onChange: e => update("cropRatio", e.target.value) },
-            ...CROP_RATIOS.map(r => ce("option", { key: r.id, value: r.id }, r.label))
+            ...CROP_RATIOS.map(r => ce("option", { key: r.id, value: r.id }, tr(r.label)))
           )
         ),
         t.cropRatio !== "auto" && ce("div", { style: S.row },
-          ce("span", { style: S.label }, "Crop position"),
+          ce("span", { style: S.label }, tr("Crop position")),
           ce("input", { style: { ...S.input, width: 100 }, type: "range", min: 0, max: 1, step: 0.05,
                         value: t.cropOffset, onChange: e => update("cropOffset", Number(e.target.value)) })
         ),
         ce("div", { style: { ...S.label, fontSize: 10, marginTop: 6 } },
-          "Tip: combine Square (1:1) crop with Circle corners (Frame tab) for a circular photo."),
+          tr("Tip: combine Square (1:1) crop with Circle corners (Frame tab) for a circular photo.")),
       ),
 
       // ── MAT ──
@@ -1770,25 +1816,25 @@ export function activate(api) {
             ce("input", { type: "checkbox", style: S.checkbox,
                           checked: t.matEnabled === false,
                           onChange: e => update("matEnabled", !e.target.checked) }),
-            "No mat (frame only)"
+            tr("No mat (frame only)")
           )
         ),
         ce("div", { style: { ...S.label, fontSize: 10, marginBottom: 8, lineHeight: 1.4 } },
           t.matEnabled === false
-            ? "Frame sits directly against the photo. Caption text needs a mat band — turn captions off or re-enable the mat."
-            : "Passe-partout around the photo. Uncheck above to use frame only (no mat)."
+            ? tr("Frame sits directly against the photo. Caption text needs a mat band — turn captions off or re-enable the mat.")
+            : tr("Passe-partout around the photo. Uncheck above to use frame only (no mat).")
         ),
         t.matEnabled !== false && ce("div", null,
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Mat color"),
+            ce("span", { style: S.label }, tr("Mat color")),
             ce(ColourInput, { style: S.colorInput,
                           value: t.matColor, onChange: v => update("matColor", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Texture"),
+            ce("span", { style: S.label }, tr("Texture")),
             ce("select", { style: S.select, value: t.matTexture,
                            onChange: e => update("matTexture", e.target.value) },
-              ...TEXTURES.map(tex => ce("option", { key: tex.id, value: tex.id }, tex.label))
+              ...TEXTURES.map(tex => ce("option", { key: tex.id, value: tex.id }, tr(tex.label)))
             )
           ),
           ce("hr", { style: S.divider }),
@@ -1796,47 +1842,47 @@ export function activate(api) {
             ce("label", { style: { ...S.label, cursor: "pointer", display: "flex", alignItems: "center" } },
               ce("input", { type: "checkbox", style: S.checkbox,
                             checked: t.linked, onChange: e => update("linked", e.target.checked) }),
-              "Link all sides"
+              tr("Link all sides")
             )
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Top (%)"),
+            ce("span", { style: S.label }, tr("Top (%)")),
             ce(NumberField, { style: S.input, min: 0, max: 30, step: 0.5, value: t.matWidthTop, onChange: v => update("matWidthTop", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Right (%)"),
+            ce("span", { style: S.label }, tr("Right (%)")),
             ce(NumberField, { style: S.input, min: 0, max: 30, step: 0.5, value: t.matWidthRight, onChange: v => update("matWidthRight", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Bottom (%)"),
+            ce("span", { style: S.label }, tr("Bottom (%)")),
             ce(NumberField, { style: S.input, min: 0, max: 30, step: 0.5, value: t.matWidthBottom, onChange: v => update("matWidthBottom", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Left (%)"),
+            ce("span", { style: S.label }, tr("Left (%)")),
             ce(NumberField, { style: S.input, min: 0, max: 30, step: 0.5, value: t.matWidthLeft, onChange: v => update("matWidthLeft", v) })
           ),
           ce("hr", { style: S.divider }),
-          ce("div", { style: S.sectionTitle }, "Matte Bevel (3D edge)"),
+          ce("div", { style: S.sectionTitle }, tr("Matte Bevel (3D edge)")),
           ce("div", { style: S.row },
             ce("label", { style: { ...S.label, cursor: "pointer", display: "flex", alignItems: "center" } },
               ce("input", { type: "checkbox", style: S.checkbox,
                             checked: t.matteBevel, onChange: e => update("matteBevel", e.target.checked) }),
-              "Enable matte bevel"
+              tr("Enable matte bevel")
             )
           ),
           t.matteBevel && ce("div", null,
             ce("div", { style: S.row },
-              ce("span", { style: S.label }, "Bevel size (%)"),
+              ce("span", { style: S.label }, tr("Bevel size (%)")),
               ce(NumberField, { style: S.input, min: 0.1, max: 3, step: 0.1, value: t.matteBevelSize, onChange: v => update("matteBevelSize", v) })
             ),
             ce("div", { style: S.row },
-              ce("span", { style: S.label }, "Strength (%)"),
+              ce("span", { style: S.label }, tr("Strength (%)")),
               ce(NumberField, { style: S.input, min: 0, max: 100, value: t.matteBevelStrength, onChange: v => update("matteBevelStrength", v) })
             ),
           ),
         ),
         t.matEnabled === false && !isFrameOn(t) && ce("div", { style: { ...S.label, fontSize: 10, color: "var(--color-accent)", marginTop: 6 } },
-          "Tip: uncheck \"No frame\" on the Frame tab — otherwise there is neither mat nor frame."),
+          tr("Tip: uncheck \"No frame\" on the Frame tab — otherwise there is neither mat nor frame.")),
       ),
 
       // ── FRAME ──
@@ -1861,77 +1907,77 @@ export function activate(api) {
                               });
                             }
                           } }),
-            "No frame (mat only)"
+            tr("No frame (mat only)")
           )
         ),
         ce("div", { style: { ...S.label, fontSize: 10, marginBottom: 8, lineHeight: 1.4 } },
           isFrameOn(t)
-            ? "Outer frame around the mat (or around the photo when mat is off)."
-            : "Mat-only look. Uncheck above to add a frame."
+            ? tr("Outer frame around the mat (or around the photo when mat is off).")
+            : tr("Mat-only look. Uncheck above to add a frame.")
         ),
         isFrameOn(t) && ce("div", null,
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Frame color"),
+            ce("span", { style: S.label }, tr("Frame color")),
             ce("select", { style: S.select,
                            value: (t.frameStyle === "none" ? "black" : t.frameStyle) || "black",
                            onChange: e => update("frameStyle", e.target.value) },
-              ...FRAME_STYLES.map(f => ce("option", { key: f.id, value: f.id }, f.label))
+              ...FRAME_STYLES.map(f => ce("option", { key: f.id, value: f.id }, tr(f.label)))
             )
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Frame width (%)"),
+            ce("span", { style: S.label }, tr("Frame width (%)")),
             ce(NumberField, { style: S.input, min: 0.2, max: 8, step: 0.1, value: t.frameWidth, onChange: v => update("frameWidth", v) })
           ),
         ),
         ce("hr", { style: S.divider }),
-        ce("div", { style: S.sectionTitle }, "Corners"),
+        ce("div", { style: S.sectionTitle }, tr("Corners")),
         ce("div", { style: S.row },
-          ce("span", { style: S.label }, "Corner style"),
+          ce("span", { style: S.label }, tr("Corner style")),
           ce("select", { style: S.select, value: t.cornerStyle,
                          onChange: e => update("cornerStyle", e.target.value) },
-            ...CORNER_STYLES.map(c => ce("option", { key: c.id, value: c.id }, c.label))
+            ...CORNER_STYLES.map(c => ce("option", { key: c.id, value: c.id }, tr(c.label)))
           )
         ),
         (t.cornerStyle === "rounded" || t.cornerStyle === "rounded-photo-only") && ce("div", { style: S.row },
-          ce("span", { style: S.label }, "Radius (%)"),
+          ce("span", { style: S.label }, tr("Radius (%)")),
           ce(NumberField, { style: S.input, min: 0.5, max: 15, step: 0.5, value: t.cornerRadius, onChange: v => update("cornerRadius", v) })
         ),
         t.cornerStyle === "circle" && ce("div", { style: { ...S.label, fontSize: 10 } },
-          "Set Crop ratio to 1:1 in the Crop tab for a perfect circle."),
+          tr("Set Crop ratio to 1:1 in the Crop tab for a perfect circle.")),
       ),
 
       // ── SHADOW ──
       tab === "shadow" && ce("div", null,
-        ce("div", { style: S.sectionTitle }, "Frame Shadow (drop shadow, for display)"),
+        ce("div", { style: S.sectionTitle }, tr("Frame Shadow (drop shadow, for display)")),
         ce("div", { style: S.row },
           ce("label", { style: { ...S.label, cursor: "pointer", display: "flex", alignItems: "center" } },
             ce("input", { type: "checkbox", style: S.checkbox,
                           checked: t.frameShadow, onChange: e => update("frameShadow", e.target.checked) }),
-            "Enable frame shadow"
+            tr("Enable frame shadow")
           )
         ),
         t.frameShadow && ce("div", null,
           ce(AngleDial, { angle: t.frameShadowAngle, onChange: a => update("frameShadowAngle", a) }),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Blur (%)"),
+            ce("span", { style: S.label }, tr("Blur (%)")),
             ce(NumberField, { style: S.input, min: 0, max: 10, step: 0.5, value: t.frameShadowBlur, onChange: v => update("frameShadowBlur", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Distance (%)"),
+            ce("span", { style: S.label }, tr("Distance (%)")),
             ce(NumberField, { style: S.input, min: 0, max: 6, step: 0.1, value: t.frameShadowDistance, onChange: v => update("frameShadowDistance", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Opacity (%)"),
+            ce("span", { style: S.label }, tr("Opacity (%)")),
             ce(NumberField, { style: S.input, min: 0, max: 100, value: t.frameShadowOpacity, onChange: v => update("frameShadowOpacity", v) })
           ),
         ),
         ce("hr", { style: S.divider }),
-        ce("div", { style: S.sectionTitle }, "Internal Shadow (inside frame, over photo)"),
+        ce("div", { style: S.sectionTitle }, tr("Internal Shadow (inside frame, over photo)")),
         ce("div", { style: S.row },
           ce("label", { style: { ...S.label, cursor: "pointer", display: "flex", alignItems: "center" } },
             ce("input", { type: "checkbox", style: S.checkbox,
                           checked: t.internalShadow, onChange: e => update("internalShadow", e.target.checked) }),
-            "Enable internal shadow"
+            tr("Enable internal shadow")
           )
         ),
         t.internalShadow && ce("div", null,
@@ -1939,20 +1985,20 @@ export function activate(api) {
             ce("label", { style: { ...S.label, cursor: "pointer", display: "flex", alignItems: "center" } },
               ce("input", { type: "checkbox", style: S.checkbox,
                             checked: t.matchLighting, onChange: e => update("matchLighting", e.target.checked) }),
-              "Match Lighting (sync to frame shadow)"
+              tr("Match Lighting (sync to frame shadow)")
             )
           ),
           !t.matchLighting && ce(AngleDial, { angle: t.internalShadowAngle, onChange: a => update("internalShadowAngle", a) }),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Blur (%)"),
+            ce("span", { style: S.label }, tr("Blur (%)")),
             ce(NumberField, { style: S.input, min: 0, max: 10, step: 0.1, value: t.internalShadowBlur, onChange: v => update("internalShadowBlur", v), disabled: t.matchLighting })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Distance (%)"),
+            ce("span", { style: S.label }, tr("Distance (%)")),
             ce(NumberField, { style: S.input, min: -5, max: 5, step: 0.1, value: t.internalShadowDistance, onChange: v => update("internalShadowDistance", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Opacity (%)"),
+            ce("span", { style: S.label }, tr("Opacity (%)")),
             ce(NumberField, { style: S.input, min: 0, max: 100, value: t.internalShadowOpacity, onChange: v => update("internalShadowOpacity", v) })
           ),
         ),
@@ -1966,24 +2012,24 @@ export function activate(api) {
               ce("input", { type: "checkbox", style: S.checkbox,
                             checked: field.enabled,
                             onChange: e => updateField(field.id, "enabled", e.target.checked) }),
-              fieldSourceLabel[field.source]
+              tr(fieldSourceLabel[field.source])
             ),
             ce("button", { style: { ...S.btnDanger, padding: "2px 8px" },
                           onClick: () => removeField(field.id) }, "×")
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Source"),
+            ce("span", { style: S.label }, tr("Source")),
             ce("select", { style: S.select, value: field.source,
                            onChange: e => updateField(field.id, "source", e.target.value) },
-              ce("option", { value: "custom" },   "Custom text"),
-              ce("option", { value: "camera" },   "Camera (EXIF)"),
-              ce("option", { value: "datetime" }, "Date & time (EXIF)"),
-              ce("option", { value: "lens" },     "Lens (EXIF)"),
-              ce("option", { value: "settings" }, "Exposure settings (EXIF)"),
+              ce("option", { value: "custom" },   tr("Custom text")),
+              ce("option", { value: "camera" },   tr("Camera (EXIF)")),
+              ce("option", { value: "datetime" }, tr("Date & time (EXIF)")),
+              ce("option", { value: "lens" },     tr("Lens (EXIF)")),
+              ce("option", { value: "settings" }, tr("Exposure settings (EXIF)")),
             )
           ),
           field.source === "custom" && ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Text"),
+            ce("span", { style: S.label }, tr("Text")),
             ce("input", { style: S.inputText, type: "text", value: field.customText,
                           placeholder: "e.g. Stolwijk",
                           onChange: e => updateField(field.id, "customText", e.target.value) })
@@ -1993,24 +2039,24 @@ export function activate(api) {
               ce("input", { type: "checkbox", style: S.checkbox,
                             checked: field.showDate !== false,
                             onChange: e => updateField(field.id, "showDate", e.target.checked) }),
-              "Date"
+              tr("Date")
             ),
             ce("label", { style: { ...S.label, cursor: "pointer", display: "flex", alignItems: "center", gap: 4 } },
               ce("input", { type: "checkbox", style: S.checkbox,
                             checked: field.showTime !== false,
                             onChange: e => updateField(field.id, "showTime", e.target.checked) }),
-              "Time"
+              tr("Time")
             )
           ),
           field.source === "datetime" && ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Language"),
+            ce("span", { style: S.label }, tr("Language")),
             ce("select", { style: S.select, value: field.dateLocale || "system",
                            onChange: e => updateField(field.id, "dateLocale", e.target.value) },
-              ...DATE_LOCALES.map(l => ce("option", { key: l.id, value: l.id }, l.label))
+              ...DATE_LOCALES.map(l => ce("option", { key: l.id, value: l.id }, tr(l.label)))
             )
           ),
           field.source === "datetime" && (field.dateLocale === "custom") && ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Locale code"),
+            ce("span", { style: S.label }, tr("Locale code")),
             ce("input", { style: S.inputText, type: "text", value: field.dateLocaleCustom || "",
                           placeholder: "e.g. nl-NL, de-AT, ja-JP",
                           onChange: e => updateField(field.id, "dateLocaleCustom", e.target.value) })
@@ -2020,56 +2066,56 @@ export function activate(api) {
               ce("input", { type: "checkbox", style: S.checkbox,
                             checked: field.showAperture !== false,
                             onChange: e => updateField(field.id, "showAperture", e.target.checked) }),
-              "Aperture"
+              tr("Aperture")
             ),
             ce("label", { style: { ...S.label, cursor: "pointer", display: "flex", alignItems: "center", gap: 4 } },
               ce("input", { type: "checkbox", style: S.checkbox,
                             checked: field.showShutter !== false,
                             onChange: e => updateField(field.id, "showShutter", e.target.checked) }),
-              "Shutter speed"
+              tr("Shutter speed")
             ),
             ce("label", { style: { ...S.label, cursor: "pointer", display: "flex", alignItems: "center", gap: 4 } },
               ce("input", { type: "checkbox", style: S.checkbox,
                             checked: field.showIso !== false,
                             onChange: e => updateField(field.id, "showIso", e.target.checked) }),
-              "ISO"
+              tr("ISO")
             )
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Position"),
+            ce("span", { style: S.label }, tr("Position")),
             ce("select", { style: S.select, value: field.anchor,
                            onChange: e => updateField(field.id, "anchor", e.target.value) },
               ...ANCHORS.map(a => ce("option", { key: a, value: a },
-                a.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase())))
+                anchorLabel(a)))
             )
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Font"),
+            ce("span", { style: S.label }, tr("Font")),
             ce("select", { style: S.select, value: field.fontFamily,
                            onChange: e => updateField(field.id, "fontFamily", e.target.value) },
-              ...FONTS.map(f => ce("option", { key: f.id, value: f.id }, f.label))
+              ...FONTS.map(f => ce("option", { key: f.id, value: f.id }, tr(f.label)))
             )
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Size (%)"),
+            ce("span", { style: S.label }, tr("Size (%)")),
             ce(NumberField, { style: S.input, min: 0.5, max: 6, step: 0.1, value: field.fontSize, onChange: v => updateField(field.id, "fontSize", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Letter spacing"),
+            ce("span", { style: S.label }, tr("Letter spacing")),
             ce(NumberField, { style: S.input, min: 0, max: 10, step: 0.5, value: field.letterSpacing, onChange: v => updateField(field.id, "letterSpacing", v) })
           ),
           ce("div", { style: S.row },
-            ce("span", { style: S.label }, "Color"),
+            ce("span", { style: S.label }, tr("Color")),
             ce(ColourInput, { style: S.colorInput,
                           value: field.color, onChange: v => updateField(field.id, "color", v) })
           ),
         )),
-        ce("button", { style: { ...S.btn, width: "100%", marginBottom: 10 }, onClick: addField }, "+ Add text field"),
+        ce("button", { style: { ...S.btn, width: "100%", marginBottom: 10 }, onClick: addField }, tr("+ Add text field")),
         (() => {
           const enabledFields = t.textFields.filter(f => f.enabled);
           if (t.matEnabled === false && enabledFields.length) {
             return ce("div", { style: { ...S.label, color: "var(--color-accent)", marginBottom: 10, lineHeight: 1.4 } },
-              "⚠ Caption text needs a mat band. With \"No mat (frame only)\" enabled, captions won't have room — disable them or turn the mat back on."
+              tr("⚠ Caption text needs a mat band. With \"No mat (frame only)\" enabled, captions won't have room — disable them or turn the mat back on.")
             );
           }
           // Heuristic, panel-side check (mirrors the render-time math in % terms,
@@ -2089,28 +2135,28 @@ export function activate(api) {
           }).map(([anchor]) => anchor.replace(/-/g, " "));
           if (!overflowing.length) return null;
           return ce("div", { style: { ...S.label, color: "var(--color-accent)", marginBottom: 10, lineHeight: 1.4 } },
-            `⚠ Text lines at "${overflowing.join(", ")}" don't fit well in the current mat width and will be shrunk/clipped. Widen the mat or reduce the font size.`
+            tr("Text lines at {anchors} don't fit well in the current mat width and will be shrunk or clipped. Widen the mat or reduce the font size.", { anchors: overflowing.map(a => tr(a.replace(/\b\w/g, c => c.toUpperCase()))).join(", ") })
           );
         })(),
       ),
 
       ce("hr", { style: S.divider }),
 
-      ce("div", { style: S.sectionTitle }, "Preview"),
+      ce("div", { style: S.sectionTitle }, tr("Preview")),
       previewUrl
         ? ce("div", { style: { ...S.preview, padding: 4 } },
             ce("img", { src: previewUrl, style: { maxWidth: "100%", maxHeight: 240, borderRadius: 2 } })
           )
-        : ce("div", { style: S.preview }, "Click \"Generate Preview\" to see the result"),
+        : ce("div", { style: S.preview }, tr("Click \"Generate Preview\" to see the result")),
       ce("button", {
         style: { ...S.previewBtn, opacity: previewing ? 0.6 : 1, cursor: previewing ? "wait" : "pointer",
                 display: "flex", alignItems: "center", gap: 6, justifyContent: "center" },
         onClick: generatePreview, disabled: previewing,
-      }, previewing ? null : Icon("image"), previewing ? "Generating…" : "Generate Preview"),
+      }, previewing ? null : Icon("image"), previewing ? tr("Generating…") : tr("Generate Preview")),
       ce("div", { style: { color: "var(--color-text-secondary)", fontSize: 10, marginTop: 6, textAlign: "center" } },
         activeModule === "develop" && developParams && api.develop?.captureFrame
-          ? "Live preview — follows your edits in Develop"
-          : activePhoto ? "Using selected photo (unedited thumbnail)" : "No photo selected — using sample image")
+          ? tr("Live preview — follows your edits in Develop")
+          : activePhoto ? tr("Using selected photo (unedited thumbnail)") : tr("No photo selected — using sample image"))
     );
   }
 
@@ -2135,6 +2181,7 @@ export function activate(api) {
   }
 
   function MatFrameModule() {
+    const tr = useTr();
     const photos = useSelectedPhotos();
     const [pageIndex, setPageIndex] = useState(0);
     const photoKey = photos.map(p => p.id).join("|");
@@ -2323,16 +2370,16 @@ export function activate(api) {
           borderBottom: "1px solid var(--color-border-subtle, #333)", flexShrink: 0,
         },
       },
-        navBtn("‹  Previous", "Previous photo in this selection (Alt+Left)", safePage > 0, () => go(-1)),
+        navBtn(tr("‹  Previous"), tr("Previous photo in this selection (Alt+Left)"), safePage > 0, () => go(-1)),
         ce("span", { style: { fontSize: 13, fontWeight: 600, opacity: 0.9 } },
           photos.length
-            ? `Photo ${safePage + 1} of ${pageCount}`
-            : "No photos selected"),
-        navBtn("Next  ›", "Next photo in this selection (Alt+Right)", safePage < pageCount - 1, () => go(1)),
+            ? tr("Photo {page} of {count}", { page: safePage + 1, count: pageCount })
+            : tr("No photos selected")),
+        navBtn(tr("Next  ›"), tr("Next photo in this selection (Alt+Right)"), safePage < pageCount - 1, () => go(1)),
         ce("span", { style: { fontSize: 11, opacity: 0.55, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
-          photo ? (photo.filename || photo.id) : "Select photos in Library (filmstrip)"),
-        busy && ce("span", { style: { fontSize: 11, opacity: 0.55 } }, "Rendering…"),
-        !busy && sourceHint && ce("span", { style: { fontSize: 10, opacity: 0.45 } }, sourceHint),
+          photo ? (photo.filename || photo.id) : tr("Select photos in Library (filmstrip)")),
+        busy && ce("span", { style: { fontSize: 11, opacity: 0.55 } }, tr("Rendering…")),
+        !busy && sourceHint && ce("span", { style: { fontSize: 10, opacity: 0.45 } }, tr(sourceHint)),
       ),
       ce("div", {
         style: {
@@ -2347,13 +2394,14 @@ export function activate(api) {
             })
           : ce("div", { style: { fontSize: 12, opacity: 0.55, textAlign: "center", lineHeight: 1.5, whiteSpace: "pre-line" } },
               photo
-                ? "Building preview…"
-                : "Select one or more photos.\nEach selected photo is a page. Use Previous and Next, or Alt+Left and Alt+Right.")
+                ? tr("Building preview…")
+                : tr("Select one or more photos.\nEach selected photo is a page. Use Previous and Next, or Alt+Left and Alt+Right."))
       ),
     );
   }
 
   function LibraryMatFrameButton() {
+    const tr = useTr();
     const go = () => {
       if (api.navigation && typeof api.navigation.goTo === "function") {
         api.navigation.goTo(MODULE_ID);
@@ -2361,9 +2409,9 @@ export function activate(api) {
     };
     const ui = api.ui || {};
     if (ui.Button) {
-      return ce(ui.Button, { size: "sm", onClick: go, title: "Open Framing module" }, "Framing");
+      return ce(ui.Button, { size: "sm", onClick: go, title: tr("Open Framing module") }, tr("Framing"));
     }
-    return ce("button", { type: "button", onClick: go, style: { fontSize: 11, padding: "4px 8px" } }, "Framing");
+    return ce("button", { type: "button", onClick: go, style: { fontSize: 11, padding: "4px 8px" } }, tr("Framing"));
   }
 
   // Core Export + Filmstrip panel ids (builtin / stock extensions).
@@ -2403,10 +2451,22 @@ export function activate(api) {
 
   // Keep export processor registration alive even when the settings panel
   // isn't mounted (panel effect also re-registers with live template list).
+  const i18n = i18nApi();
+  if (i18n && typeof i18n.onChange === "function") {
+    i18n.onChange(() => {
+      api.registerExportProcessor({
+        id: "safelight-mat-frame.processor",
+        label: "Framing",
+        settings: exportFields(),
+        ...matFrameProcessorHandlers(),
+      });
+    });
+  }
+
   api.registerExportProcessor({
     id: "safelight-mat-frame.processor",
     label: "Framing",
-    settings: getExportStatusFields(),
+    settings: exportFields(),
     ...matFrameProcessorHandlers(),
   });
 

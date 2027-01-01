@@ -30,6 +30,9 @@ Formats: JPEG, PNG, WebP and TIFF. Filmstrip and Export are docked by default.
 
 ## Changelog
 
+### 3.1.0
+- The Framing module follows the Safelight language in French and German. English stays the source language, and older Safelight keeps showing English.
+
 ### 3.0.5
 - Previous and Next in a Framing selection use Alt+Left and Alt+Right. The bare arrow keys stay Previous photo and Next photo, so the shortcut warning goes away. The page buttons are larger and named.
 
